@@ -201,7 +201,7 @@ def run(conn, kind: str, todo: list[tuple[str, dict]], workers: int = 16, log=pr
     """Ask `kind` questions ('screen' or 'features') for each (url, state); commits as it goes.
     Stops on an auth or quota error rather than recording failures as answers."""
     conn.executescript(SCHEMA)
-    questions = SCREEN if kind == "screen" else FEATURES
+    questions = SCREEN if kind.split(":")[0] == "screen" else FEATURES
     client = client_factory()
     stats = {"done": 0, "errors": 0, "tokens": 0}
     streak = 0  # consecutive failures: a quota or auth cut-off mid-run stops the run cleanly
@@ -236,7 +236,13 @@ def run(conn, kind: str, todo: list[tuple[str, dict]], workers: int = 16, log=pr
     return stats
 
 
-def episode_start_candidates(conn, calendar, gap: int, low: float = 0.2) -> list[str]:
+def screen_kind(region: str = "red_sea") -> str:
+    """jev_answers kind of a Region's headline screen (the Red Sea came first, unsuffixed)."""
+    return "screen" if region == "red_sea" else f"screen:{region}"
+
+
+def episode_start_candidates(conn, calendar, gap: int, low: float = 0.2,
+                             region: str = "red_sea") -> list[str]:
     """Screened, not-yet-refined Candidate URLs that would become an Episode start if real.
 
     A Candidate qualifies when Jev's screen passes it at `low` and no Event of its likely type
@@ -247,7 +253,8 @@ def episode_start_candidates(conn, calendar, gap: int, low: float = 0.2) -> list
 
     import pandas as pd
 
-    screened = answers(conn, "screen")
+    kind_of_screen = screen_kind(region)
+    screened = answers(conn, kind_of_screen)
     days = list(pd.DatetimeIndex(calendar).normalize())
     pos = {d.date(): i for i, d in enumerate(days)}
 
@@ -255,14 +262,15 @@ def episode_start_candidates(conn, calendar, gap: int, low: float = 0.2) -> list
         return bisect.bisect_left(days, pd.Timestamp(d))
 
     by_type: dict[str, list[int]] = {}
-    for t, d in conn.execute("SELECT event_type, occurred_on FROM events WHERE region = 'red_sea'"):
+    for t, d in conn.execute("SELECT event_type, occurred_on FROM events WHERE region = ?",
+                             (region,)):
         by_type.setdefault(t, []).append(tday(d))
     for v in by_type.values():
         v.sort()
     rows = conn.execute(
-        "SELECT source_url, MIN(event_date) FROM candidates WHERE region = 'red_sea' AND"
-        " status = 'new' AND source_url IN (SELECT source_url FROM jev_answers WHERE kind ="
-        " 'screen') GROUP BY source_url").fetchall()
+        "SELECT source_url, MIN(event_date) FROM candidates WHERE region = ? AND"
+        " status = 'new' AND source_url IN (SELECT source_url FROM jev_answers WHERE kind = ?)"
+        " GROUP BY source_url", (region, kind_of_screen)).fetchall()
     out = []
     for url, d in rows:
         p = screened[url]

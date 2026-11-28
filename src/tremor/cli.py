@@ -404,19 +404,21 @@ def cmd_jev(args: argparse.Namespace) -> int:
         gdelt.ensure_schema(conn)
         cal = daily_returns(load_prices(conn, cfg.tickers), cfg.benchmark).index
         urls = jev.episode_start_candidates(conn, cal, cfg.event_study.episode_gap_trading_days,
-                                            low=args.low)
+                                            low=args.low, region=args.region)
         if args.dry_run:
-            print(f"{len(urls):,} Candidates would join the refinement queue (dry run)")
+            print(f"{len(urls):,} {args.region} Candidates would join the refinement queue"
+                  " (dry run)")
             return 0
-        conn.execute("DELETE FROM jev_queue")
+        conn.execute("DELETE FROM jev_queue WHERE source_url IN"
+                     " (SELECT source_url FROM candidates WHERE region = ?)", (args.region,))
         conn.executemany("INSERT OR IGNORE INTO jev_queue VALUES (?)", [(u,) for u in urls])
         conn.commit()
         print(f"queued {len(urls):,} possible Episode starts for refinement")
     else:  # features
         done = set(jev.answers(conn, "features"))
         evs = [r for r in conn.execute(
-            "SELECT source_url, occurred_on FROM events WHERE source_url != '' AND region ="
-            " 'red_sea'").fetchall() if r[0] not in done][: args.limit]
+            "SELECT source_url, occurred_on FROM events WHERE source_url != '' AND region = ?",
+            (args.region,)).fetchall() if r[0] not in done][: args.limit]
         print(f"fetching {len(evs):,} Event articles…")
         from concurrent.futures import ThreadPoolExecutor
 
@@ -647,6 +649,7 @@ def build_parser() -> argparse.ArgumentParser:
     jv.add_argument("--max-rank", type=int, default=10, help="screen: deepest rank per day/type")
     jv.add_argument("--low", type=float, default=0.2, help="queue: screen pass threshold")
     jv.add_argument("--dry-run", action="store_true", help="queue: count only")
+    jv.add_argument("--region", default="red_sea", help="queue/features: which Region")
     jv.set_defaults(func=cmd_jev)
     sh = sub.add_parser("shocks", help="the pre-registered shock-feature tests (ADR-0031)")
     sh.add_argument("--final", action="store_true", help="run them (once, on complete history)")
