@@ -17,3 +17,9 @@ data/
 # Separate clones that live in this folder but aren't part of TREMOR
 gods-eye-view/
 worldmonitor/
+
+# images for social posts
+post-assets/
+
+# local agent config
+.claude/
