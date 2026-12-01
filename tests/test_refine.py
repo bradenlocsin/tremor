@@ -1,10 +1,13 @@
 import json
+from types import SimpleNamespace
+
+import pytest
 
 from tremor.config import load_config
 from tremor.events import load_events
 from tremor.gdelt import ensure_schema, parse_rows, save_candidates
 from tremor.refine import (
-    FakeRefiner, Usage, fetch_article, headline_from_url, html_to_text, pick_candidates,
+    ClaudeRefiner, FakeRefiner, LLMCallFailed, Usage, fetch_article, headline_from_url, html_to_text, pick_candidates,
     refine_candidates, spent, system_prompt,
 )
 from tremor.storage import connect
@@ -132,3 +135,39 @@ def test_events_outside_the_region_are_rejected(tmp_path):
 def test_usage_counts_cached_tokens():
     u = Usage("claude-haiku-5-5", 0, 0, cache_write_tokens=1_000_000, cache_read_tokens=1_000_000)
     assert abs(u.usd - (0.10 * 1.25 + 0.10 * 0.1)) < 1e-9
+
+
+class _Refuses(FakeRefiner):
+    model = "claude-haiku-5-5"
+
+    def refine(self, system, prompt):
+        raise LLMCallFailed("refinement returned no structured output (refusal)",
+                            Usage(self.model, 1_000, 200))
+
+
+def test_failed_call_still_records_spend(tmp_path):
+    conn = seeded_db(tmp_path)
+    stats = refine_candidates(conn, CFG, TAX, _Refuses(), fetch=lambda u: ARTICLE,
+                              log=lambda m: None)
+    assert stats["errors"] == 2 and stats["events"] == 0
+    rows = conn.execute("SELECT model, purpose, input_tok FROM llm_spend").fetchall()
+    assert rows == [("claude-haiku-5-5", "refine", 1_000)] * 2
+    assert spent(conn, "refine") > 0
+    # the Candidates stay new, so a rerun retries them
+    assert {s for (s,) in conn.execute("SELECT status FROM candidates")} == {"new"}
+
+
+def _fake_client(stop_reason, parsed):
+    usage = SimpleNamespace(input_tokens=500, output_tokens=7, cache_creation_input_tokens=None,
+                            cache_read_input_tokens=100)
+    response = SimpleNamespace(stop_reason=stop_reason, parsed_output=parsed, usage=usage)
+    return SimpleNamespace(messages=SimpleNamespace(parse=lambda **kw: response))
+
+
+def test_claude_refiner_refusal_carries_usage():
+    r = ClaudeRefiner.__new__(ClaudeRefiner)  # skip __init__: no API client or key needed
+    r.model = "claude-haiku-5-5"
+    r.client = _fake_client("refusal", None)
+    with pytest.raises(LLMCallFailed) as e:
+        r.refine("sys", "prompt")
+    assert e.value.usage == Usage("claude-haiku-5-5", 500, 7, 0, 100)

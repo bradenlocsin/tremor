@@ -22,8 +22,11 @@ from pydantic import BaseModel, Field
 from tremor.analysis import Analysis
 from tremor.event_study import StudyResult
 from tremor.events import Event
-from tremor.refine import SPEND_SCHEMA, Usage, record_spend
+from tremor.refine import (
+    SPEND_SCHEMA, LLMCallFailed, Usage, failed_usage, record_spend,
+)
 from tremor.robustness import DECISION_DAYS
+from tremor.storage import add_column_if_missing
 
 LEVELS = ("Low", "Med", "High")
 HORIZONS = DECISION_DAYS  # the same days the multiple-testing family covers (ADR-0028)
@@ -161,10 +164,12 @@ class ClaudeExplainer:
             messages=[{"role": "user", "content": prompt}],
             output_format=Rationale,
         )
-        if response.stop_reason == "refusal" or response.parsed_output is None:
-            raise RuntimeError(f"rationale returned no structured output ({response.stop_reason})")
         u = response.usage
-        return response.parsed_output, Usage(self.model, u.input_tokens, u.output_tokens)
+        usage = Usage(self.model, u.input_tokens, u.output_tokens)
+        if response.stop_reason == "refusal" or response.parsed_output is None:
+            raise LLMCallFailed(
+                f"rationale returned no structured output ({response.stop_reason})", usage)
+        return response.parsed_output, usage
 
 
 class FakeExplainer:
@@ -223,7 +228,14 @@ def recommend(
         rec = decide(target, asset, result, fidelity, ep_id)
         if rec.exists and explainer is not None:
             titles = [events_by_id[e].title for e in rec.comparables if e in events_by_id]
-            r, usage = explainer.explain(SYSTEM, explain_prompt(target, rec, titles, context))
+            try:
+                r, usage = explainer.explain(SYSTEM, explain_prompt(target, rec, titles, context))
+            except Exception as e:
+                if conn is not None and (billed := failed_usage(e)) is not None:
+                    conn.executescript(SPEND_SCHEMA)
+                    record_spend(conn, billed, "rationale")
+                    conn.commit()  # keep the spend record; the failure still propagates
+                raise
             if conn is not None:
                 conn.executescript(SPEND_SCHEMA)
                 record_spend(conn, usage, "rationale")
@@ -234,8 +246,7 @@ def recommend(
 
 def save_recommendations(conn: sqlite3.Connection, recs: list[Recommendation]) -> None:
     conn.executescript(SCHEMA)
-    if "q_value" not in {r[1] for r in conn.execute("PRAGMA table_info(recommendations)")}:
-        conn.execute("ALTER TABLE recommendations ADD COLUMN q_value REAL")
+    add_column_if_missing(conn, "recommendations", "q_value", "REAL")
     now = datetime.now(UTC).isoformat(timespec="seconds")
     cols = ("id, event_id, episode_id, asset, stance, horizon_days, mean_car, t_stat, p_value,"
             " q_value, n, broadened, confidence_computed, confidence, downgrade_reason,"
