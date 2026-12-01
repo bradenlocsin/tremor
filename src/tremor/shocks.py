@@ -56,6 +56,71 @@ class TestResult:
     q_value: float
     significant: bool
     note: str = ""
+    # Section 7 of docs/preregistration-hormuz.md: the difference (yes - no) with its 95%
+    # confidence interval, and the minimum detectable effect (about 2.8 standard errors).
+    diff: float = math.nan
+    ci_low: float = math.nan
+    ci_high: float = math.nan
+    mde: float = math.nan
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """A two-sample (Welch) or one-sample comparison of mean CARs, with everything section 7
+    of the Hormuz pre-registration asks to report for every test, effect or not."""
+
+    n_a: int
+    n_b: int
+    mean_a: float
+    mean_b: float
+    diff: float
+    se: float
+    ci_low: float
+    ci_high: float
+    mde: float
+    p_value: float
+    note: str = ""
+
+
+MDE_FACTOR = 2.8  # z(0.975) + z(0.80) = 1.96 + 0.84: detected 80% of the time at alpha = 0.05
+
+
+def _mean(x: np.ndarray) -> float:
+    return float(x.mean()) if len(x) else math.nan
+
+
+def compare(a, b=None, min_n: int = 8, level: float = 0.95) -> Comparison:
+    """Welch's t-test of mean(a) - mean(b), or a one-sample t-test of mean(a) = 0 when `b` is
+    None. Below `min_n` in either group the p-value is 1 (kept in its family, never dropped);
+    the interval and MDE are still shown when they can be computed."""
+    a = np.asarray(a, dtype=float)
+    one = b is None
+    b = np.asarray([] if one else b, dtype=float)
+    ma, mb = _mean(a), (0.0 if one else _mean(b))
+    diff = ma - mb
+    if one:
+        se = float(a.std(ddof=1) / math.sqrt(len(a))) if len(a) > 1 else math.nan
+        df = len(a) - 1
+    elif len(a) > 1 and len(b) > 1:
+        va, vb = a.var(ddof=1) / len(a), b.var(ddof=1) / len(b)
+        se = float(math.sqrt(va + vb))
+        df = (va + vb) ** 2 / (va ** 2 / (len(a) - 1) + vb ** 2 / (len(b) - 1)) \
+            if va + vb > 0 else math.nan
+    else:
+        se, df = math.nan, math.nan
+    if np.isfinite(se) and se > 0 and np.isfinite(df):
+        half = float(stats.t.ppf(0.5 + level / 2, df)) * se
+        p = float(2 * stats.t.sf(abs(diff / se), df))
+    else:
+        half, p = math.nan, math.nan
+    small = len(a) < min_n or (not one and len(b) < min_n)
+    note = ""
+    if small:
+        p, note = 1.0, f"fewer than {min_n} shocks"
+    elif not np.isfinite(p):
+        p, note = 1.0, "no variation"
+    return Comparison(len(a), len(b), ma, (math.nan if one else mb), diff, se, diff - half,
+                      diff + half, MDE_FACTOR * se, p, note)
 
 
 def thin(events: list[Event], calendar: pd.DatetimeIndex, spacing: int = SPACING) -> list[Event]:
@@ -98,15 +163,13 @@ def run(events: list[Event], features: dict[str, dict[str, float]], prices: pd.D
                 b = np.asarray(_cars(returns, no_s, asset, cfg, day))
                 if h.absolute:
                     a, b = np.abs(a), np.abs(b)
-                if min(len(a), len(b)) < cfg.event_study.min_comparables:
-                    # Too few shocks: kept in the family as p = 1 (conservative), never dropped.
-                    p, note = 1.0, f"fewer than {cfg.event_study.min_comparables} shocks"
-                else:
-                    p, note = float(stats.ttest_ind(a, b, equal_var=False).pvalue), ""
-                rows.append([h.id, h.feature, asset, day, len(a), len(b),
-                             float(a.mean()) if len(a) else math.nan,
-                             float(b.mean()) if len(b) else math.nan, p, note])
+                # Too few shocks: kept in the family as p = 1 (conservative), never dropped.
+                c = compare(a, b, cfg.event_study.min_comparables)
+                rows.append([h.id, h.feature, asset, day, c.n_a, c.n_b, c.mean_a, c.mean_b,
+                             c.p_value, c])
     qs = bh_qvalues([r[8] for r in rows])
     alpha = cfg.event_study.significance_level
-    return [TestResult(*r[:9], q_value=q, significant=q < alpha and not r[9], note=r[9])
+    return [TestResult(*r[:9], q_value=q, significant=q < alpha and not r[9].note,
+                       note=r[9].note, diff=r[9].diff, ci_low=r[9].ci_low,
+                       ci_high=r[9].ci_high, mde=r[9].mde)
             for r, q in zip(rows, qs)]
