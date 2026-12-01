@@ -12,7 +12,7 @@ How did markets react in the 20 trading days after Red Sea shipping attacks, bey
 
 ## Case study
 
-**[The 2023–24 Red Sea crisis: what TREMOR would have said, and how it did](docs/case-study-red-sea.md)** (draft; back-test results pending)
+**[The 2023–24 Red Sea crisis: what TREMOR would have said, and how it did](docs/case-study-red-sea.md)** (11 pre-registered tests and a 6,720-rule profit search found no reliable edge; per-Episode back-test table still to come)
 
 ![Red Sea shipping before and after the 2023–24 attacks](docs/charts/red-sea-chokepoints-light.png)
 
