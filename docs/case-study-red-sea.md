@@ -2,7 +2,7 @@
 
 **What TREMOR would have said, and how it did.**
 
-> **Draft (2026-11-19).** The sections on shipping, the verified Events and the method use real data. The back-test results (the "how it did" part) are **pending**. They need the full GDELT history refined by Claude, which needs an Anthropic API key. Every number below was computed by TREMOR from the cited sources. Nothing is estimated by hand.
+> **Updated 2026-11-30.** The tests below ran on 21 Nov 2026, once, on the complete Red Sea history. Every number is cited to `docs/project-log.md` or an ADR. One part is still to come: the per-Episode back-test table, marked **TODO**. Nothing is estimated by hand.
 
 ## The question
 
@@ -35,7 +35,7 @@ Twelve Red Sea Events from 2015–2025 were entered by hand and checked against 
 | 2024-02-18 | Missile strikes *Rubymar*, which later sinks | shipping attack |
 | 2024-03-06 | *True Confidence* hit; first crew fatalities | shipping attack |
 
-The full pipeline replaces this hand-picked list with GDELT's news-derived event history (2015 → today), refined by Claude, so the Comparables aren't chosen with hindsight.
+The full pipeline replaces this hand-picked list with GDELT's news-derived event history (2015 → today), refined by LLMs (mostly Codex), so the Comparables aren't chosen with hindsight. That history now holds 5,506 Red Sea Events (project log, Part 8).
 
 ## How markets reacted: a first look (hand-verified Events only)
 
@@ -55,14 +55,43 @@ Average **cumulative abnormal return** (CAR), meaning the return beyond what a m
 
 ## What TREMOR would have said, and how it did
 
-**Pending: needs the refined GDELT history.**
+**Short answer: no edge survived, and TREMOR says so.**
 
-This section will come from `tremor backtest`. For every historical Episode start, the back-test rebuilds the Recommendation TREMOR would have made **using only Comparables and prices available the day before**, then scores it against what actually happened:
+The tests, and the bar a result had to clear, were written down **before** any result was seen (ADR-0031, ADR-0032). Each ran once on the complete history. A rigorous search that finds nothing is still a result: it means the method refused to fool itself.
 
-- [ ] Recommendations made at the start of each Red Sea Episode in 2023–24 (Stance, horizon, Confidence)
-- [ ] Hit rate and average abnormal return earned, overall and by Confidence
-- [ ] Whether High-confidence calls actually did better than Low
-- [ ] Eval set accuracy of the LLM refinement step (Haiku vs. Sonnet)
+### Do worse attacks move markets more?
+
+Eleven pre-registered tests asked whether Jev's severity labels (ship damaged, energy target, escalation) separate bigger market reactions from smaller ones (ADR-0031; project log, Part 9):
+
+| Test | Reaction: yes vs. no | p-value |
+|---|---|---|
+| H1: ship damaged → oil (BNO), +5 days | −0.17% vs. +0.18% | 0.63 |
+| H2: energy target → oil (BNO), +5 days | −0.42% vs. +0.04% | 0.63 |
+| H3: escalation → defense (ITA), +5 days (closest of five) | +1.96% vs. +1.69% | 0.11 |
+
+After correcting for running 11 tests, **every q-value is 0.955.** Nothing is significant. In this data, markets didn't react differently to "worse" Red Sea events. Maybe they price the campaign, not each incident; maybe the labels are noisy; maybe the groups are too small to see a modest effect.
+
+### Could you have made money?
+
+A search of **6,720 trading rules** across 21 assets, entering only at the next open after the news and paying costs both ways, on 2015 to Nov 2025 data (ADR-0032; project log, Parts 9–10):
+
+- **No rule cleared the promotion bar.**
+- The best: buy defense (ITA) for 2 days after a military strike Episode starts. +0.92% per trade after costs, 73% winners, t = 3.6, 22 trades.
+- On its own it passed six robustness checks (nearby holds, double costs, dropping its 2 best trades, 8 of 9 years positive, random dates matched it 0.6% of the time, walk-forward +0.77% per trade).
+- But against the whole search, it looks like luck. **White's Reality Check: p = 0.125.** In 12.5% of 200 random-date reruns, the best rule was at least as strong. **Probability of Backtest Overfitting: 0.58.** The rule that looked best on half the years fell below the median on the other half 58% of the time.
+
+So the locked holdout year was **never used**. The ITA rule is paper-traded as an **exploratory** idea only (ADR-0033), judged after 10 closed trades or 12 months, whichever comes first.
+
+### Can the history be trusted?
+
+- **Audit:** Claude Haiku re-checked 200 of Codex's decisions and agreed 72% of the time (kappa 0.45). A Claude Sonnet judge ruled on the 55 disagreements. Where it was confident, Codex was right 38 of 41 times (project log, Part 8). An earlier Gemini audit agreed 86% (kappa 0.72; ADR-0029).
+- **Live feed:** after a prompt fix, Haiku catches 75–79% of real Events at 81–85% precision on the Eval test set, up from 43% recall at 92% (project log, Part 9).
+
+### Still to come
+
+- [ ] **TODO:** Recommendations at the start of each 2023–24 Red Sea Episode (Stance, horizon, Confidence). Needs `tremor backtest` rerun on the complete history, with its output recorded.
+- [ ] **TODO:** Hit rate and average abnormal return, overall and by Confidence, and whether High beat Low. Same source.
+- [ ] **TODO:** Eval set accuracy of Claude Sonnet, to compare with Haiku. No Sonnet score on the Eval set is recorded yet.
 
 ## Method in one paragraph
 
