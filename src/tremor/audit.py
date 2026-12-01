@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from tremor.config import Config
 from tremor.evalset import _predict
 from tremor.refine import event_id_for, fetch_article, system_prompt, user_prompt
+from tremor.storage import add_column_if_missing
 from tremor.taxonomy import Taxonomy
 
 SCHEMA = """
@@ -157,10 +158,8 @@ def judge(conn: sqlite3.Connection, tax: Taxonomy, run_id: str, runner=None,
     from tremor.panel import rules, run_agy
 
     runner = runner or run_agy
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(audit_items)")}
-    for c in ("judge_keep INTEGER", "judge_reason TEXT"):
-        if c.split()[0] not in cols:
-            conn.execute(f"ALTER TABLE audit_items ADD COLUMN {c}")
+    add_column_if_missing(conn, "audit_items", "judge_keep", "INTEGER")
+    add_column_if_missing(conn, "audit_items", "judge_reason", "TEXT")
     rows = conn.execute(
         "SELECT a.source_url, a.headline, a.codex_keep, a.codex_type, a.check_type,"
         " a.check_reason, e.summary, MIN(c.event_date)"

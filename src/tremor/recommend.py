@@ -24,6 +24,7 @@ from tremor.event_study import StudyResult
 from tremor.events import Event
 from tremor.refine import SPEND_SCHEMA, Usage, record_spend
 from tremor.robustness import DECISION_DAYS
+from tremor.storage import add_column_if_missing
 
 LEVELS = ("Low", "Med", "High")
 HORIZONS = DECISION_DAYS  # the same days the multiple-testing family covers (ADR-0028)
@@ -234,8 +235,7 @@ def recommend(
 
 def save_recommendations(conn: sqlite3.Connection, recs: list[Recommendation]) -> None:
     conn.executescript(SCHEMA)
-    if "q_value" not in {r[1] for r in conn.execute("PRAGMA table_info(recommendations)")}:
-        conn.execute("ALTER TABLE recommendations ADD COLUMN q_value REAL")
+    add_column_if_missing(conn, "recommendations", "q_value", "REAL")
     now = datetime.now(UTC).isoformat(timespec="seconds")
     cols = ("id, event_id, episode_id, asset, stance, horizon_days, mean_car, t_stat, p_value,"
             " q_value, n, broadened, confidence_computed, confidence, downgrade_reason,"

@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from tremor.config import Config
 from tremor.gdelt import FRESH_SQL
 from tremor.refine import Refiner, fetch_article, record_spend, system_prompt, user_prompt
+from tremor.storage import add_column_if_missing
 from tremor.taxonomy import Taxonomy
 
 SCHEMA = """
@@ -67,21 +68,14 @@ CREATE TABLE IF NOT EXISTS eval_predictions (
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(eval_labels)")}
-    if "labeled_by" not in cols:
-        conn.execute("ALTER TABLE eval_labels ADD COLUMN labeled_by TEXT NOT NULL DEFAULT 'author'")
-    run_cols = {r[1] for r in conn.execute("PRAGMA table_info(eval_runs)")}
+    add_column_if_missing(conn, "eval_labels", "labeled_by", "TEXT NOT NULL DEFAULT 'author'")
     for col in ("keep_precision", "keep_recall"):
-        if col not in run_cols:
-            conn.execute(f"ALTER TABLE eval_runs ADD COLUMN {col} REAL")
-    item_cols = {r[1] for r in conn.execute("PRAGMA table_info(eval_items)")}
-    if "headline" not in item_cols:  # stored by the panel's article fetch, for story matching
-        conn.execute("ALTER TABLE eval_items ADD COLUMN headline TEXT")
-    if "split" not in item_cols:  # 'test' is scored; 'teach' supplies worked examples (ADR-0026)
-        conn.execute("ALTER TABLE eval_items ADD COLUMN split TEXT NOT NULL DEFAULT 'test'")
-    pred_cols = {r[1] for r in conn.execute("PRAGMA table_info(eval_predictions)")}
-    if "in_region" not in pred_cols:
-        conn.execute("ALTER TABLE eval_predictions ADD COLUMN in_region INTEGER")
+        add_column_if_missing(conn, "eval_runs", col, "REAL")
+    # stored by the panel's article fetch, for story matching
+    add_column_if_missing(conn, "eval_items", "headline", "TEXT")
+    # 'test' is scored; 'teach' supplies worked examples (ADR-0026)
+    add_column_if_missing(conn, "eval_items", "split", "TEXT NOT NULL DEFAULT 'test'")
+    add_column_if_missing(conn, "eval_predictions", "in_region", "INTEGER")
 
 
 def sample(conn: sqlite3.Connection, region: str, n: int = 100, seed: int = 7,
