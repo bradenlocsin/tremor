@@ -102,9 +102,11 @@ def run(conn: sqlite3.Connection, cfg: Config, tax: Taxonomy, checker, n: int = 
         "GROUP BY model ORDER BY COUNT(*) DESC LIMIT 1", (tax.version,)).fetchone()
     run_id = f"audit-{checker.model}-{datetime.now(UTC):%Y%m%dT%H%M%S}"
     a, b, type_pairs = [], [], []
-    from tremor.refine import Usage, record_spend
+    from tremor.refine import Usage, failed_usage, record_spend
 
-    for _, u in preds:  # paid checkers (Claude) count against the daily cap like any refinement
+    for res, u in preds:  # paid checkers (Claude) count against the daily cap like any refinement
+        if isinstance(res, Exception):
+            u = failed_usage(res)  # a refusal is still billed
         if isinstance(u, Usage) and u.usd:
             record_spend(conn, u, "audit")
     conn.commit()  # keep the spend record even if something below fails

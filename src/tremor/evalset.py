@@ -21,7 +21,9 @@ from datetime import UTC, datetime
 
 from tremor.config import Config
 from tremor.gdelt import FRESH_SQL
-from tremor.refine import Refiner, fetch_article, record_spend, system_prompt, user_prompt
+from tremor.refine import (
+    Refiner, failed_usage, fetch_article, record_spend, system_prompt, user_prompt,
+)
 from tremor.storage import add_column_if_missing
 from tremor.taxonomy import Taxonomy
 
@@ -230,6 +232,8 @@ def score(
             rows, cands, preds):
         if isinstance(result, Exception):
             print(f"  skipped {cand['source_url']}: {result}")
+            if (billed := failed_usage(result)) is not None:  # a refusal is still billed
+                record_spend(conn, billed, "eval")
             continue
         scored += 1
         record_spend(conn, usage, "eval")
