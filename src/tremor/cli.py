@@ -429,11 +429,52 @@ def cmd_jev(args: argparse.Namespace) -> int:
     return 0
 
 
+def _readonly(path):
+    """A read-only connection: --freeze-status never writes to the database."""
+    import sqlite3
+
+    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+
+
+def _hormuz_guard(conn, final: bool, family: str) -> bool:
+    """The data freeze of docs/preregistration-hormuz.md (section 2). True only when frozen and
+    --final was passed; otherwise prints why not. There is no override."""
+    from tremor import hormuz
+
+    st = hormuz.freeze_status(conn)
+    if st.frozen and final:
+        return True
+    print(f"These are the pre-registered Hormuz tests, Family {family} "
+          "(docs/preregistration-hormuz.md): they run once, after the data freeze, and are "
+          "reported whatever they show.")
+    print("\n".join(st.lines()))
+    print("Pass --final to run them." if st.frozen else "Refusing to run before the data freeze.")
+    return False
+
+
+SHOCK_COLUMNS = {  # added after the Red Sea run; its rows keep region = 'red_sea'
+    "region": "TEXT NOT NULL DEFAULT 'red_sea'", "diff": "REAL", "ci_low": "REAL",
+    "ci_high": "REAL", "mde": "REAL", "n_events": "INTEGER", "noisy": "INTEGER"}
+
+
+def ensure_shock_tests(conn) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS shock_tests (
+        run_at TEXT, hypothesis TEXT, feature TEXT, asset TEXT, day INTEGER, n_yes INTEGER,
+        n_no INTEGER, mean_yes REAL, mean_no REAL, p_value REAL, q_value REAL,
+        significant INTEGER, note TEXT)""")
+    have = {r[1] for r in conn.execute("PRAGMA table_info(shock_tests)")}
+    for col, typ in SHOCK_COLUMNS.items():
+        if col not in have:
+            conn.execute(f"ALTER TABLE shock_tests ADD COLUMN {col} {typ}")
+    conn.commit()
+
+
 def cmd_shocks(args: argparse.Namespace) -> int:
-    """The pre-registered feature tests (ADR-0031): run once, on the complete history."""
+    """The pre-registered feature tests: ADR-0031 for the Red Sea, Family B of
+    docs/preregistration-hormuz.md for Hormuz. Run once, on the complete history."""
     from datetime import UTC, datetime
 
-    from tremor import jev, shocks
+    from tremor import hormuz, jev, shocks
     from tremor.events import load_events
     from tremor.prices import load_prices
     from tremor.refine import pick_candidates
@@ -441,33 +482,95 @@ def cmd_shocks(args: argparse.Namespace) -> int:
     from tremor.taxonomy import default_taxonomy
 
     cfg = load_config()
+    if args.freeze_status:
+        if args.region != hormuz.REGION:
+            print(f"--freeze-status applies to the Hormuz tests (--region {hormuz.REGION}).")
+            return 2
+        print("\n".join(hormuz.freeze_status(_readonly(cfg.storage_path)).lines()))
+        return 0
     conn = connect(cfg.storage_path)
-    left = len(pick_candidates(conn, "red_sea", 3,
-                               taxonomy_version=default_taxonomy().first_slice().version))
-    if not args.final or left:
-        print("These are the pre-registered tests (ADR-0031): they run once, on the complete "
-              "history, and are reported whatever they show.")
-        if left:
-            print(f"The backfill isn't complete: {left:,} Candidates still to refine.")
-        if not args.final:
-            print("Pass --final to run them.")
-        return 2
-    res = shocks.run(load_events(conn), jev.answers(conn, "features"),
-                     load_prices(conn, cfg.tickers), cfg)
-    conn.execute("""CREATE TABLE IF NOT EXISTS shock_tests (
-        run_at TEXT, hypothesis TEXT, feature TEXT, asset TEXT, day INTEGER, n_yes INTEGER,
-        n_no INTEGER, mean_yes REAL, mean_no REAL, p_value REAL, q_value REAL,
-        significant INTEGER, note TEXT)""")
+    noisy = False
+    if args.region == hormuz.REGION:
+        if not _hormuz_guard(conn, args.final, "B"):
+            return 2
+        noisy = hormuz.eval_gate().noisy
+    else:
+        left = len(pick_candidates(conn, args.region, 3,
+                                   taxonomy_version=default_taxonomy().first_slice().version))
+        if not args.final or left:
+            print("These are the pre-registered tests (ADR-0031): they run once, on the "
+                  "complete history, and are reported whatever they show.")
+            if left:
+                print(f"The backfill isn't complete: {left:,} Candidates still to refine.")
+            if not args.final:
+                print("Pass --final to run them.")
+            return 2
+    events = load_events(conn)
+    n_events = sum(e.region == args.region and e.event_type in shocks.FIRST_SLICE
+                   for e in events)
+    res = shocks.run(events, jev.answers(conn, "features"), load_prices(conn, cfg.tickers), cfg,
+                     region=args.region)
+    ensure_shock_tests(conn)
     now = datetime.now(UTC).isoformat(timespec="seconds")
-    conn.executemany("INSERT INTO shock_tests VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                     [(now, r.hypothesis, r.feature, r.asset, r.day, r.n_yes, r.n_no,
-                       r.mean_yes, r.mean_no, r.p_value, r.q_value, int(r.significant), r.note)
-                      for r in res])
+    conn.executemany(
+        "INSERT INTO shock_tests (run_at, hypothesis, feature, asset, day, n_yes, n_no, "
+        "mean_yes, mean_no, p_value, q_value, significant, note, region, diff, ci_low, ci_high, "
+        "mde, n_events, noisy) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [(now, r.hypothesis, r.feature, r.asset, r.day, r.n_yes, r.n_no, r.mean_yes, r.mean_no,
+          r.p_value, r.q_value, int(r.significant), r.note, args.region, r.diff, r.ci_low,
+          r.ci_high, r.mde, n_events, int(noisy)) for r in res])
     conn.commit()
+    print(f"run {now}, {args.region}: {n_events:,} Events")
+    if noisy:
+        print(f"{hormuz.NOISY.upper()}: the eval gate failed, so no result feeds a trade rule.")
     for r in res:
         print(f"{r.hypothesis} {r.feature:15s} {r.asset:5s} +{r.day:<2d} yes {r.mean_yes:+.2%} "
-              f"(n={r.n_yes})  no {r.mean_no:+.2%} (n={r.n_no})  p={r.p_value:.3f} "
-              f"q={r.q_value:.3f} {'SIGNIFICANT' if r.significant else ''} {r.note}")
+              f"(n={r.n_yes})  no {r.mean_no:+.2%} (n={r.n_no})  diff {r.diff:+.2%} "
+              f"95% CI [{r.ci_low:+.2%}, {r.ci_high:+.2%}]  MDE {r.mde:.2%}  "
+              f"p={r.p_value:.3f} q={r.q_value:.3f} {'SIGNIFICANT' if r.significant else ''} "
+              f"{r.note}")
+    return 0
+
+
+def cmd_hormuz(args: argparse.Namespace) -> int:
+    """Families A and C of docs/preregistration-hormuz.md. Run once, after the data freeze."""
+    from datetime import UTC, datetime
+
+    from tremor import hormuz, jev
+    from tremor.events import load_events
+    from tremor.prices import load_prices
+    from tremor.storage import connect
+
+    cfg = load_config()
+    if args.freeze_status:
+        print("\n".join(hormuz.freeze_status(_readonly(cfg.storage_path)).lines()))
+        return 0
+    if args.family is None:
+        print("Name a family (a or c), or pass --freeze-status.")
+        return 2
+    family = args.family.upper()
+    conn = connect(cfg.storage_path)
+    if not _hormuz_guard(conn, args.final, family):
+        return 2
+    gate = hormuz.eval_gate()
+    events = load_events(conn)
+    prices = load_prices(conn, cfg.tickers)
+    per = hormuz.pooled_event_count(events)
+    if family == "A":
+        n_events = per[hormuz.REGION]
+        res = hormuz.family_a(events, prices, cfg, draws=args.draws)
+        counts = f"{n_events:,} Hormuz Events"
+    else:
+        n_events = sum(per.values())
+        res = hormuz.family_c(events, jev.answers(conn, "features"), prices, cfg)
+        counts = ", ".join(f"{n:,} {r}" for r, n in per.items()) + " Events (before pooling)"
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    hormuz.save(conn, res, now, n_events, gate.noisy)
+    print(f"Family {family}, run {now}: {counts}")
+    print(f"eval gate: real {gate.real}/{gate.labeled}, 95% Wilson lower {gate.lower:.1%}"
+          + (f" -> {hormuz.NOISY.upper()}: no result feeds a trade rule" if gate.noisy else ""))
+    for r in res:
+        print(hormuz.format_result(r))
     return 0
 
 
@@ -650,7 +753,20 @@ def build_parser() -> argparse.ArgumentParser:
     jv.set_defaults(func=cmd_jev)
     sh = sub.add_parser("shocks", help="the pre-registered shock-feature tests (ADR-0031)")
     sh.add_argument("--final", action="store_true", help="run them (once, on complete history)")
+    sh.add_argument("--region", default="red_sea",
+                    help="red_sea (ADR-0031) or hormuz (Family B, after the data freeze)")
+    sh.add_argument("--freeze-status", action="store_true",
+                    help="only print the Hormuz data-freeze state (reads no prices)")
     sh.set_defaults(func=cmd_shocks)
+    hz = sub.add_parser("hormuz", help="pre-registered Hormuz Families A and C "
+                        "(docs/preregistration-hormuz.md)")
+    hz.add_argument("family", nargs="?", choices=["a", "c"],
+                    help="a: reactions at Episode starts; c: pooled Red Sea + Hormuz")
+    hz.add_argument("--final", action="store_true", help="run (once, after the data freeze)")
+    hz.add_argument("--freeze-status", action="store_true",
+                    help="only print the data-freeze state (reads no prices)")
+    hz.add_argument("--draws", type=int, default=1000, help="placebo draws (Family A)")
+    hz.set_defaults(func=cmd_hormuz)
     al = sub.add_parser("alpha", help="profit research: trade rules, locked holdout (ADR-0032)")
     al.add_argument("action", choices=["fetch", "discover"])
     al.add_argument("--anyway", action="store_true", help="search before the backfill is done")
