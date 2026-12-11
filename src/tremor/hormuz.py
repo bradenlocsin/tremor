@@ -15,7 +15,7 @@ not be tuned after seeing results.
 
 from __future__ import annotations
 
-import csv
+import json
 import math
 import sqlite3
 from dataclasses import dataclass, field
@@ -53,17 +53,16 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return (max(0.0, centre - half), min(1.0, centre + half))
 
 
-def _read_csv(path: Path) -> list[dict[str, str]]:
+def _read_jsonl(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    with path.open(newline="") as f:
-        return list(csv.DictReader(f))
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
 @dataclass(frozen=True)
 class EvalGate:
     sampled: int
-    labeled: int     # sampled Events with a y/n answer to "real incident in the Region?"
+    labeled: int     # sampled articles with an imported label
     real: int
     lower: float     # Wilson lower bound of real / labeled
     upper: float
@@ -79,16 +78,16 @@ class EvalGate:
 
 
 def eval_gate(eval_dir: Path | None = None) -> EvalGate:
-    """Reads evals/<region>/sample.csv (order, event_id, year) and labels.csv (event_id, real,
-    type_ok, date_ok, labeled_at), the files the Hormuz eval set (PR #85) writes."""
+    """Reads evals/<region>/sample.jsonl (task_id, event_id, ...) and labels.jsonl (task_id,
+    is_real_event, region, ...), the files `tremor hormuz-eval sample` and `import` write (PR #90).
+    "Real" is the gate metric: a real incident inside the Hormuz Region."""
     eval_dir = EVAL_DIR if eval_dir is None else eval_dir
-    ids = [r["event_id"] for r in _read_csv(eval_dir / "sample.csv")]
-    labels = {r["event_id"]: r for r in _read_csv(eval_dir / "labels.csv")}
-    answers = [labels[e].get("real", "").strip().lower() for e in ids if e in labels]
-    answers = [a for a in answers if a in ("y", "n")]
-    k = sum(a == "y" for a in answers)
+    tasks = [r["task_id"] for r in _read_jsonl(eval_dir / "sample.jsonl")]
+    labels = {r["task_id"]: r for r in _read_jsonl(eval_dir / "labels.jsonl")}
+    answers = [labels[t] for t in tasks if t in labels]
+    k = sum(bool(a.get("is_real_event")) and a.get("region") == REGION for a in answers)
     lo, hi = wilson(k, len(answers))
-    return EvalGate(len(ids), len(answers), k, lo, hi)
+    return EvalGate(len(tasks), len(answers), k, lo, hi)
 
 
 @dataclass(frozen=True)

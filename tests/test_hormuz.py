@@ -3,7 +3,6 @@
 Nothing here touches the real database: every Event, price and label below is made up.
 """
 
-import csv
 import json
 import math
 
@@ -103,19 +102,20 @@ def test_shock_tests_migration_keeps_red_sea_rows(tmp_path):
 
 
 def write_eval(d, n_sampled=100, n_labeled=100, n_real=90):
+    """Same shape as `tremor hormuz-eval sample` / `import` write (PR #90)."""
     d.mkdir(parents=True, exist_ok=True)
-    with (d / "sample.csv").open("w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["order", "event_id", "year"])
+    with (d / "sample.jsonl").open("w") as f:
         for i in range(n_sampled):
-            w.writerow([i + 1, f"hz-{i}", "2026"])
-    with (d / "labels.csv").open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["event_id", "real", "type_ok", "date_ok", "labeled_at"])
-        w.writeheader()
+            f.write(json.dumps({"task_id": f"t{i:03d}", "event_id": f"hz-{i}",
+                                "source_url": f"https://x/{i}", "batch": "A"}) + "\n")
+    with (d / "labels.jsonl").open("w") as f:
         for i in range(n_labeled):
-            real = "y" if i < n_real else "n"
-            w.writerow({"event_id": f"hz-{i}", "real": real, "type_ok": "y" if real == "y" else "",
-                        "date_ok": "y" if real == "y" else "", "labeled_at": "2026-12-01"})
+            real = i < n_real
+            # every other non-real label is a real incident outside the Region: not a pass either
+            f.write(json.dumps({"task_id": f"t{i:03d}", "event_id": f"hz-{i}",
+                                "is_real_event": real or i % 2 == 0,
+                                "region": "hormuz" if real else "red_sea",
+                                "labeled_by": "line+author"}) + "\n")
 
 
 def add_candidate(conn, i, region="hormuz", status="refined", queued=False, day="2026-03-02"):
