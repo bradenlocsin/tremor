@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from tremor.config import load_config, load_dotenv
 
@@ -318,6 +319,60 @@ def cmd_eval(args: argparse.Namespace) -> int:
               f"recall {fmt(s.keep_recall)}")
     done, total = evalset.progress(conn)
     print(f"labeled {done} / {total}")
+    return 0
+
+
+def cmd_hormuz_eval(args: argparse.Namespace) -> int:
+    """The Hormuz eval set on an agent assembly line (src/tremor/hormuz_eval.py)."""
+    from tremor import hormuz_eval as hz
+    from tremor.storage import connect
+    from tremor.taxonomy import default_taxonomy
+
+    tax = default_taxonomy()
+    if args.action == "line":
+        print(f"wrote {hz.write_line(tax)}")
+        return 0
+    if args.action in ("qc", "import") and not args.run_dir:
+        print(f"give the run folder: tremor hormuz-eval {args.action} <run_dir>")
+        return 2
+    sample_path = hz.EVAL_DIR / "sample.jsonl"
+    if args.action == "sample":
+        conn = connect(load_config().storage_path)
+        rows = hz.sample(conn, n=args.n, seed=args.seed)
+        path = hz.write_sample(rows)
+        by = {b: sum(r["batch"] == b for r in rows) for b in "AB"}
+        print(f"wrote {len(rows)} items to {path} (A {by['A']}, B {by['B']})")
+        return 0
+    if not sample_path.exists():
+        print(f"no sample yet: run `tremor hormuz-eval sample` first ({sample_path})")
+        return 2
+    rows = hz.read_jsonl(sample_path)
+    if args.action == "items":
+        conn = connect(load_config().storage_path)
+        out = load_config().storage_path.parent / "hormuz_eval" / f"items-{args.batch}.jsonl"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        print(f"fetching articles for batch {args.batch}…")
+        items = hz.build_items(conn, tax, rows, args.batch)
+        out.write_text("".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items))
+        lower = sum(i["fidelity"] == "lower" for i in items)
+        print(f"wrote {len(items)} work items to {out} ({lower} headline-only)")
+        return 0
+    if args.action == "qc":
+        counts = hz.qc_run(Path(args.run_dir), tax, shadow=not args.live_tiers)
+        mode = "live tiers" if args.live_tiers else "shadow mode: every item goes to you"
+        print(f"queued for review ({mode}): {counts or 'nothing new'}")
+        print(f"next: line review {args.run_dir}")
+        return 0
+    res = hz.import_labels(Path(args.run_dir), rows)
+    s = res["summary"]
+    print(f"imported {res['imported']} labels; {s['n']} in {hz.EVAL_DIR / 'labels.jsonl'} {s['by']}")
+    if s["n"]:
+        lo, hi = s["ci95"]
+        print(f"real incident in the Region: {s['real_in_region']}/{s['n']} = {s['precision']:.0%} "
+              f"(95% CI {lo:.0%}-{hi:.0%}); right Event type when real: "
+              f"{(s['type_correct_given_real'] or 0):.0%}")
+    if res["rework"]:
+        print(f"{len(res['rework'])} rejected, send back through the line: {', '.join(res['rework'])}")
     return 0
 
 
@@ -642,6 +697,19 @@ def build_parser() -> argparse.ArgumentParser:
     au.add_argument("--queued-only", action="store_true",
                     help="only Candidates that came in through the Jev queue")
     au.set_defaults(func=cmd_audit)
+    hz = sub.add_parser("hormuz-eval",
+                        help="label the Hormuz eval set on an agent assembly line (prereg §2)")
+    hz.add_argument("action", choices=["line", "sample", "items", "qc", "import"],
+                    help="line: write lines/hormuz_eval from the taxonomy; sample: draw the 100 "
+                         "items (once); items: fetch articles for a batch; qc: check a line run and "
+                         "queue it for `line review`; import: save reviewed labels")
+    hz.add_argument("run_dir", nargs="?", help="qc/import: the line's run folder")
+    hz.add_argument("--batch", choices=["A", "B"], default="A")
+    hz.add_argument("--n", type=int, default=100)
+    hz.add_argument("--seed", type=int, default=42)
+    hz.add_argument("--live-tiers", action="store_true",
+                    help="qc: really auto-approve the auto tier (default: shadow mode)")
+    hz.set_defaults(func=cmd_hormuz_eval)
     jv = sub.add_parser("jev", help="Jev jobs: full-pool headline screen, Event features")
     jv.add_argument("action", choices=["validate", "screen", "features", "queue"])
     jv.add_argument("--limit", type=int, default=None)
