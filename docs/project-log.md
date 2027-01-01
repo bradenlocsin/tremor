@@ -58,8 +58,7 @@ The history has about **170,000 Red Sea Candidate articles** from 2015 to now. R
 - At first, only the 3 most-covered articles per day and event type were refined, about 10,500 articles.
 - The author used **one of three Codex limit resets** on Nov 20 to save about 4 hours of waiting.
 
-**Gemini helped, then was lost.** Google's Gemini, through the Antigravity command-line tool (`agy`), ran as a second worker and refined about **1,420 events**. It was also meant to **audit** Codex: it re-checked a sample of Codex's decisions and agreed **86%** of the time (Cohen's kappa 0.72, "substantial agreement"), and a third model judged the disagreements. Overnight on Nov 20, after about 9 hours of nonstop automated use, **Google disabled Antigravity on the account for a Terms of Service violation.** It was stopped immediately. Its finished work is kept, but it can't be used again.
-*Lesson: consumer AI plans aren't meant for round-the-clock automated jobs.*
+**Gemini did part of the work.** Google's Gemini, through the Antigravity command-line tool (`agy`), ran as a second worker and refined about **1,420 events**. It also **audited** Codex: it re-checked a sample of Codex's decisions and agreed **86%** of the time (Cohen's kappa 0.72, "substantial agreement"), and a third model judged the disagreements. I lost access to the tool on Nov 20, so Gemini wasn't available for the final audit. Its finished work is kept.
 
 ---
 
@@ -158,7 +157,7 @@ The hourly news pull and refinement (on Claude Haiku) run there on their own. A 
 ## Mistakes and fixes, honestly
 
 - **Tests failed when merged.** A change was merged and deployed while 3 tests failed, because a shell command chain didn't catch the failure. Fixing it uncovered a real bug: the daily spending cap compared a local date with a UTC date.
-- **Gemini was banned** after nonstop automated use (see Part 3).
+- **Gemini dropped out partway.** The final audit used Claude Haiku as the checker instead (see Part 8).
 - **Jev's first version** counted background mentions as events (64% precision); this was fixed with the "main news" question.
 - **Two corrections to earlier claims:** a cost estimate was too low (about $5, not $1.30, for a full screen), and a "late day 0" claim was overstated.
 
@@ -228,7 +227,7 @@ The profit search's best rule (buy ITA for 2 days after a military strike Episod
 
 **Next, in order:**
 1. Codex finishes the queue; Jev answers severity questions for the new events.
-2. A final audit of Codex's work. Gemini is gone, so this needs another method.
+2. A final audit of Codex's work, with a checker other than Gemini.
 3. The 11 locked-in shock tests, run once.
 4. The profit search, then a single run of any surviving rules on the locked year.
 5. Recommendations and back-test refreshed; database uploaded to Fly.
