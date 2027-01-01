@@ -2,17 +2,27 @@
 
 **Tracking Risk Events & Market Outcome Reactions.** TREMOR turns geopolitical events into evidence about how markets react, using classic event studies (market-model abnormal returns) over comparable past events, with AI handling event classification and explanation.
 
-> Work in progress. First slice: the Red Sea / Bab-el-Mandeb, five ETFs. See the [issues](https://github.com/bradenlocsin/tremor/issues/1).
+> Built with Claude Code and Codex, under my direction. First slice: the Red Sea / Bab-el-Mandeb, 2015 to November 2026.
 
-## First result
+## Results
+
+I asked two questions, and the answer to both was no.
+
+**Do worse attacks move markets more?** Not in this data. I had 11 tests written down before seeing any results, then ran them once on the full history of 5,506 Red Sea events. None was significant. After correcting for running 11 tests, every q-value was 0.955.
+
+**Is there a trading rule that works?** I found no reliable edge. The search tried 6,720 rules on 2015 to November 2025. The best one bought the defense ETF ITA for 2 days after a military strike episode started, and made 0.92% a trade after costs over 22 trades. When the whole search was rerun 200 times on random dates, 12.5% of the runs found a rule at least that strong. The probability of overfitting came out at 58%. I kept the rule only as a paper-trading experiment, and the last year of data is still locked and unused.
+
+The full record is in Parts 8 to 10 of the [project log](docs/project-log.md).
+
+### An early chart
 
 ![Average cumulative abnormal returns after Red Sea shipping attacks](docs/charts/red-sea-shipping-attacks-light.png)
 
-How did markets react in the 20 trading days after Red Sea shipping attacks, beyond what the overall market explains? Based on 6 hand-verified Events, too few to be statistically meaningful yet (the minimum is 8). The GDELT pipeline will supply the full history.
+This was the first look, from only 6 hand-verified events. That's too few to mean much.
 
 ## Case study
 
-**[The 2023–24 Red Sea crisis: what TREMOR would have said, and how it did](docs/case-study-red-sea.md)** (draft; back-test results pending)
+**[The 2023–24 Red Sea crisis: what TREMOR would have said, and how it did](docs/case-study-red-sea.md)** (draft, written before the full results)
 
 ![Red Sea shipping before and after the 2023–24 attacks](docs/charts/red-sea-chokepoints-light.png)
 
