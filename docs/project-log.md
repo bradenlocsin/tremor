@@ -1,6 +1,6 @@
 # TREMOR project log
 
-A plain-English record of what has been built and done, and why, in order. Updated 2026-11-20.
+A plain-English record of what has been built and done, and why, in order. Updated 2026-12-31.
 For the reasoning behind each decision, see the numbered ADRs in `docs/adr/`. For terms, see `GLOSSARY.md`.
 
 ## What TREMOR is
@@ -19,7 +19,7 @@ The first slice is the **Red Sea**: attacks on ships, military strikes, and clos
 
 1. **Prices.** Daily prices from Yahoo Finance, saved locally so they're never downloaded twice.
 2. **Event types and regions.** A short list of what counts as an event (shipping attack, military strike, chokepoint disruption) and where (the Red Sea box).
-3. **A dozen hand-entered events**, so the math could be tested before any automation.
+3. **A dozen starter events**, picked by Claude Code and checked against Wikipedia, so the math could be tested before any automation.
 4. **The event-study engine.** This is standard finance research math. For each event, it estimates how an asset normally moves with the overall market (SPY), using the 120 trading days before the event. It then measures the *abnormal* return: how much the asset moved beyond normal. Adding up those abnormal returns over days gives the **CAR** (cumulative abnormal return), checked at 1, 5 and 20 days after the event.
 5. **News ingestion from GDELT.** GDELT is a free global database that tags news articles by event type and location. It produces **Candidates**: articles that *might* describe a real event.
 6. **AI refinement.** An AI model reads each Candidate's article and decides whether it's a real event of a tracked type in the Red Sea. If it is, the model writes a clean title, summary and date. If the article is gone, it falls back to an archived copy, then to the headline alone (marked lower quality).
@@ -165,7 +165,7 @@ The hourly news pull and refinement (on Claude Haiku) run there on their own. A 
 
 ## Part 8: Finishing the history and the final audit (Nov 20–21, overnight)
 
-- **Codex finished everything.** The deep Jev queue of 3,354 articles was refined across two Codex windows (one waited for the 3:59 AM reset). The last re-check found no more possible Episode starts. **5,506 Red Sea Events** now, every one with Jev severity answers. Jev kept answering even after the $5 monthly credit showed $0 left.
+- **Codex finished everything.** The deep Jev queue of 3,354 articles was refined across two Codex windows (one waited for the 3:59 AM reset). The last re-check found no more possible Episode starts. **5,506 Red Sea Events** now, every one with Jev severity answers. (Each "Event" is a news report, and many cover the same attack. A count on Nov 30 found 5,405. I haven't tracked down the difference yet.) Jev kept answering even after the $5 monthly credit showed $0 left.
 - **The final audit (Claude Haiku as the checker, Gemini being unavailable):** 200 random decisions on Jev-screened articles, half kept by Codex and half rejected. Haiku agreed 72% of the time (kappa 0.45), lower than Gemini's 86% earlier.
 - **Why so low:** Haiku read "Red Sea / Bab-el-Mandeb" as the water only and rejected strikes in Taiz, Sanaa, Mokha and Najran, even though the Region's box covers all of Yemen. A stronger model (Claude Sonnet) then judged all 55 disagreements:
   - Of the 52 Codex kept and Haiku rejected: Codex right 38, Codex wrong 1, too unclear to call 13.
@@ -205,7 +205,7 @@ The profit search's best rule (buy ITA for 2 days after a military strike Episod
    - Walk-forward return: +0.77% per trade.
 
    The version requiring 2 separate articles (13 trades) also passed, at +1.26% per trade.
-2. **White's Reality Check: p ≈ 0.13.** The whole 6,720-rule search was rerun 200 times on random dates. In 12.5% of those runs, the best rule was at least as strong as ITA's (t = 3.6). A typical random search's best rule scores t ≈ 3.0. So ITA beats most random searches, but **not by enough to rule out luck** at the usual 5% level.
+2. **Random-date check: p ≈ 0.13.** This is the same idea as White's Reality Check, done with random dates instead of his bootstrap. The per-trade search (6,480 of the 6,720 rules, leaving out the 240 daily ones) was rerun 200 times on random dates. In 12.5% of those runs, the best rule was at least as strong as ITA's (t = 3.6). A typical random search's best rule scores t ≈ 3.0. So ITA beats most random searches, but **not by enough to rule out luck** at the usual 5% level.
 3. **Probability of Backtest Overfitting (CSCV): 58%.** The 668 rules with at least 20 trades were compared on 924 different splits of the years into "found on" and "tested on" halves. The rule that looked best on one half finished **below the median** on the other half 58% of the time. Put simply, the rules that look best don't stay best, which is the signature of a search finding noise.
 
 **Conclusion:** there is no reliable edge in this search. The ITA rule remains an exploratory idea, paper-traded under ADR-0033.
@@ -214,21 +214,18 @@ The profit search's best rule (buy ITA for 2 days after a military strike Episod
 
 **What the research says about paper trading** (see the sources in the chat log): paper trading over a few months proves the plumbing works, not the edge. Detecting a modest edge takes on the order of 100 trades. At the ITA rule's pace, about 1 to 5 confirmed signals a year, the forward test is a multi-year record. The fastest route to a real answer is more Episodes, meaning more Regions.
 
-## Where things stand (Nov 20, evening)
+## Where things stand (Nov 21)
 
 | | |
 |---|---|
 | Red Sea Events | 5,506, from 2015 to Nov 2026 |
-| Episodes (independent data points) | about 115, before the deep queue is refined |
+| Episodes (independent data points) | about 115, counted before the last 3,354 articles were refined |
 | Headlines checked | all ~170,000 |
 | Still to refine | none: the history is complete |
 | Paid API spend on history | about $0 (Codex and Gemini were on subscriptions) |
 | Jev spend | about $5.10 |
 
-**Next, in order:**
-1. Codex finishes the queue; Jev answers severity questions for the new events.
-2. A final audit of Codex's work, with a checker other than Gemini.
-3. The 11 locked-in shock tests, run once.
-4. The profit search, then a single run of any surviving rules on the locked year.
-5. Recommendations and back-test refreshed; database uploaded to Fly.
-6. The case study is updated with the real results, whatever they show.
+**Still to do:**
+1. Rerun the back-test on the full history and add its table to the case study.
+2. Track down the 5,506 vs 5,405 count.
+3. Finish the Strait of Hormuz: its tests are written down and haven't been run.

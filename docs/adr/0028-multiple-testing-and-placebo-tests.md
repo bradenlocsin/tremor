@@ -17,6 +17,6 @@ A Recommendation required a significant CAR (p < 0.05) for one Asset at +5 or +2
 ## Consequences
 
 - Fewer Recommendations, and each is harder to dismiss as a lucky draw.
-- First run, on the 6 hand-verified Red Sea shipping attacks: chance p<.05 rates of 4–6% (the cross-sectional t-test is well calibrated here) and placebo p-values of 0.16–0.95, confirming that the hand-verified sample alone shows nothing beyond chance.
+- First run, on the 6 seed Red Sea shipping attacks: chance p<.05 rates of 4–6% (the cross-sectional t-test is well calibrated here) and placebo p-values of 0.16–0.95, confirming that the seed sample alone shows nothing beyond chance.
 - The placebo test takes about 15 seconds for 5 Assets × 3 days × 1,000 draws. It is a reporting tool, not part of the hourly job.
 - Still open: robust tests for event-induced variance and overlapping windows (#52), and benchmark robustness for commodity Assets (#53).

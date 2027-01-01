@@ -11,7 +11,7 @@ Status: Accepted
 - Assets: BNO (oil), GLD (gold), ITA (defense), BDRY (shipping, history from 2018 only), UUP (dollar)
 
 **Build order:**
-1. Quant core: prices plus the event-study engine, run on about a dozen hand-entered Red Sea Events. No GDELT or LLM yet.
+1. Quant core: prices plus the event-study engine, run on about a dozen starter Red Sea Events. No GDELT or LLM yet.
 2. GDELT ingestion and LLM refinement, then the Eval set (ADR-0019).
 3. Episodes, Recommendations, back-test, Track record.
 4. Streamlit dashboard, Passcode gate, deployment.

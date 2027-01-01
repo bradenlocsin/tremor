@@ -69,6 +69,15 @@ class StudyResult:
     skipped: dict[str, str] = field(default_factory=dict)  # event_id -> reason
 
 
+def scored_car(car: EventCar, horizon: int) -> float:
+    """Abnormal return from day 0 to the horizon, for scoring a call.
+
+    The CAR path starts on day -1, but a call only uses prices up to day -1, so that day's move
+    was already known when the call was made. Counting it would be look-ahead.
+    """
+    return float(car.ar[(car.ar.index >= 0) & (car.ar.index <= horizon)].sum())
+
+
 def daily_returns(prices: pd.DataFrame, benchmark: str) -> pd.DataFrame:
     """Simple daily returns on the benchmark's trading calendar."""
     px = prices[prices[benchmark].notna()]

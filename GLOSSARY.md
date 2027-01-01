@@ -112,7 +112,7 @@ An Event used as an independent case in the pre-registered feature tests: the fi
 
 ## Track record
 
-TREMOR's scored history of Recommendations: back-tested over historical Events without look-ahead, plus live Recommendations once their horizon passes (ADR-0018).
+TREMOR's scored history of Recommendations: back-tested over historical Events with prices cut off before each one, plus live Recommendations once their horizon passes (ADR-0018).
 
 ## Look-ahead bias
 

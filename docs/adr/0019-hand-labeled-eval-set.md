@@ -1,7 +1,7 @@
 # 19. A hand-labeled eval set for LLM refinement
 
 Date: 2026-11-18
-Status: Accepted
+Status: Amended by ADR-0025. The labels came from a panel of AI models, not from the author.
 
 ## Decision
 

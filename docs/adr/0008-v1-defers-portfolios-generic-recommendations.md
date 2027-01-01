@@ -5,7 +5,7 @@ Status: Accepted. Amends ADR-0005 for v1.
 
 ## Context
 
-ADR-0005 planned logged-in Users who connect Portfolios and get personalized Recommendations. The author currently holds a single index fund, so personalization has little practical value now, while Portfolios bring the most build work, privacy and security obligations, and the highest regulatory risk (personalized advice).
+ADR-0005 planned logged-in Users who connect Portfolios and get personalized Recommendations. Personalization has little practical value for the author now, while Portfolios bring the most build work, privacy and security obligations, and the highest regulatory risk (personalized advice).
 
 ## Decision
 
