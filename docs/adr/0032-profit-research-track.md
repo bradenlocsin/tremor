@@ -40,7 +40,7 @@ Promotion and the holdout run are mechanical: every rule that clears the bar is 
 ## Result (2026-11-21)
 
 No rule cleared the bar: 6,480 per-trade and 240 daily rules. The best, long ITA for 2 days after a military strike Episode start (t = 3.6, 22 trades), was checked further on discovery data:
-- White's Reality Check, 200 random-date reruns of the whole search: p = 0.125.
+- Random-date check, 200 reruns of the per-trade search (the idea behind White's Reality Check, without his bootstrap): p = 0.125.
 - Probability of Backtest Overfitting, CSCV over 12 blocks and 668 rules: 0.58.
 
 The holdout was not used.

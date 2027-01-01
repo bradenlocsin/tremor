@@ -5,7 +5,7 @@ Status: Accepted
 
 ## Context
 
-The author is newer to coding and is learning while building. Finance and fintech roles expect Python. v1 needs a pipeline, event studies, LLM calls, a dashboard and a Passcode gate.
+The author is newer to coding and builds with Claude Code and Codex while learning. Finance and fintech roles expect Python. v1 needs a pipeline, event studies, LLM calls, a dashboard and a Passcode gate.
 
 ## Decision
 

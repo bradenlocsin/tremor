@@ -78,3 +78,15 @@ def test_live_recommendations_get_scored_after_their_horizon(tmp_path):
     assert score_live(conn, px, CFG) == 0  # already scored
     hit = conn.execute("SELECT hit FROM rec_scores").fetchone()[0]
     assert hit == 1
+
+
+def test_the_day_before_the_event_is_not_scored():
+    """The call already knew day -1's prices, so a move that day can't count as a hit."""
+    from tremor.event_study import daily_returns, event_car, scored_car
+
+    day = EVENT_DAYS[12]
+    px = market([day - pd.offsets.BDay(1)])  # the jump lands on day -1, nothing on day 0
+    target = Event("e", "attack", "shipping_attack", "red_sea", day.date())
+    r = event_car(daily_returns(px, "SPY"), target, "BNO", "SPY", CFG.event_study)
+    assert r.car[5] > 0.04  # the study window starts on day -1, so it sees the jump
+    assert abs(scored_car(r, 5)) < 0.01  # the score doesn't

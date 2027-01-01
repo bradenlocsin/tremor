@@ -41,7 +41,7 @@ The test set holds only 28 real Events, so each figure is about ±10 points.
 
 ## Calibration check (2026-11-20, from the saved answers, no new calls)
 
-Keep score = the minimum of `incident`, `main_news`, `in_region` and the top type, against the hand labels, teach and test together (135 articles, 39 real Events):
+Keep score = the minimum of `incident`, `main_news`, `in_region` and the top type, against the panel's labels, teach and test together (135 articles, 39 real Events):
 
 | Jev's score | Articles | Average score | Actually an Event |
 |---|---|---|---|

@@ -1,4 +1,6 @@
-"""White's Reality Check for the ADR-0032 search (data-snooping test).
+"""Random-date check for the ADR-0032 search (data-snooping test).
+
+Same idea as White's Reality Check, with random dates instead of his bootstrap.
 
 Reruns the whole per-trade search (every signal set, asset, hold, hedge, direction, and the fade
 rules) with each signal set's dates replaced by the same number of random discovery-period

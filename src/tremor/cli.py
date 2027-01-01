@@ -194,7 +194,7 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     from tremor.scoring import score_live
 
     scored = score_live(conn, load_prices(conn, cfg.tickers), cfg)
-    print(f"{len(calls)} back-tested calls (deterministic Stance/Confidence, no look-ahead); "
+    print(f"{len(calls)} back-tested calls (deterministic Stance/Confidence, prices cut off before day 0); "
           f"{scored} live Recommendations newly scored")
     if calls:
         print(summarize(calls).to_string(index=False, float_format=lambda x: f"{x:.3f}"))
@@ -329,7 +329,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
     cfg = load_config()
     conn = connect(cfg.storage_path)
-    if args.engine == "claude":  # Gemini is unavailable (account disabled 2026-11-20)
+    if args.engine == "claude":  # Gemini isn't available
         from tremor.refine import ClaudeRefiner
 
         checker = ClaudeRefiner(args.model or cfg.refinement_model)
@@ -577,7 +577,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("prices", help="fetch new daily prices into the cache").set_defaults(
         func=cmd_prices
     )
-    sub.add_parser("seed", help="load the hand-entered seed Events").set_defaults(func=cmd_seed)
+    sub.add_parser("seed", help="load the seed Events").set_defaults(func=cmd_seed)
     chart = sub.add_parser("chart", help="save an event-study chart (light + dark PNG)")
     chart.add_argument("--type", default="shipping_attack", help="Event type id")
     chart.add_argument("--region", default="red_sea", help="Region id")
@@ -610,7 +610,7 @@ def build_parser() -> argparse.ArgumentParser:
     rc.add_argument("--latest", type=int, default=3)
     rc.add_argument("--fake", action="store_true", help="template rationale instead of Claude")
     rc.set_defaults(func=cmd_recommend)
-    sub.add_parser("backtest", help="back-test Recommendations without look-ahead").set_defaults(
+    sub.add_parser("backtest", help="back-test Recommendations with prices cut off before each Event").set_defaults(
         func=cmd_backtest
     )
     pl = sub.add_parser("placebo", help="event study on random non-event dates (ADR-0028)")

@@ -1,4 +1,4 @@
-"""Events: the core unit (see GLOSSARY.md). Storage helpers and the hand-entered seed set."""
+"""Events: the core unit (see GLOSSARY.md). Storage helpers and the seed set."""
 
 from __future__ import annotations
 

@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from tremor.config import Config
-from tremor.event_study import daily_returns, event_car
+from tremor.event_study import daily_returns, event_car, scored_car
 from tremor.events import load_events
 
 SCHEMA = """
@@ -42,7 +42,7 @@ def score_live(conn: sqlite3.Connection, prices: pd.DataFrame, cfg: Config) -> i
         r = event_car(returns, events[event_id], asset, cfg.benchmark, cfg.event_study)
         if isinstance(r, str) or horizon not in r.car.index:
             continue
-        car = float(r.car[horizon])
+        car = scored_car(r, horizon)
         hit = (car > 0) == (stance == "Overweight")
         conn.execute("INSERT INTO rec_scores VALUES (?, ?, ?, ?)", (rec_id, car, int(hit), now))
         scored += 1

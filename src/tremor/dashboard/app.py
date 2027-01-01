@@ -406,8 +406,8 @@ def track_record_page(bt: pd.DataFrame, live: pd.DataFrame):
     st.subheader("Track record")
     st.caption(
         "Back-test: for every historical Episode start, the Recommendation TREMOR would have made "
-        "using only Comparables and prices available the day before (no look-ahead), scored "
-        "against what the Asset actually did. It scores the deterministic Stance and Confidence, "
+        "using only Comparables and prices available the day before, scored "
+        "on what the Asset did from the day of the Event. It scores the deterministic Stance and Confidence, "
         "before any LLM downgrade, because the LLM's past reasoning can't be replayed. "
         "The refinement model may also know later history from its training data; prompts tell "
         "it to classify only what each article says, but some risk remains. " + DISCLAIMER

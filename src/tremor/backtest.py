@@ -5,7 +5,9 @@ only information available the day before it:
   * Comparables are earlier Episode starts (select_comparables), and
   * prices are cut off before the Event's day 0, so a Comparable whose 20-day window hadn't
     finished yet is skipped ("event window not finished yet"). This blocks look-ahead.
-Then score the call against the Event's realized CAR at the Recommendation's horizon.
+Then score the call against the Event's abnormal return from day 0 to the Recommendation's
+horizon. Day -1 is left out because the call already knew that day's prices. Day 0 is counted,
+so this says whether the call was right, not whether anyone could have traded it.
 
 Scores the deterministic Stance and Confidence, before any LLM downgrade, because the LLM's
 past reasoning can't be replayed faithfully. The Track record page says so.
@@ -20,7 +22,7 @@ import pandas as pd
 
 from tremor.analysis import analyze_event, episodes_for
 from tremor.config import Config
-from tremor.event_study import daily_returns, event_car
+from tremor.event_study import daily_returns, event_car, scored_car
 from tremor.events import Event
 from tremor.recommend import decide
 
@@ -94,7 +96,7 @@ def run_backtest(events: list[Event], prices: pd.DataFrame, cfg: Config) -> list
                 event_id=target.id, asset=asset, occurred_on=target.occurred_on.isoformat(),
                 event_type=target.event_type, stance=rec.stance, horizon_days=rec.horizon_days,
                 confidence=rec.confidence_computed, predicted_car=rec.mean_car,
-                realized_car=float(realized.car[rec.horizon_days]), n=rec.n,
+                realized_car=scored_car(realized, rec.horizon_days), n=rec.n,
             ))
     return calls
 
