@@ -51,6 +51,23 @@ EVENT_COLUMNS_V2 = {
 }
 
 
+def add_column_if_missing(conn: sqlite3.Connection, table: str, column: str, decl: str) -> bool:
+    """ALTER TABLE ADD COLUMN unless the column exists. Returns True if this call added it.
+
+    Several processes can open the same file at once (ADR-0013); two of them may both see the
+    column missing and both try to add it. The loser's "duplicate column name" is harmless.
+    """
+    if column in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+        return False
+    try:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+    except sqlite3.OperationalError as e:
+        if "duplicate column name" not in str(e).lower():
+            raise
+        return False
+    return True
+
+
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     # Long waits: refinement, Eval scoring and the dashboard can share the file (ADR-0013).
@@ -58,9 +75,7 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
-    have = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
     for col, typ in EVENT_COLUMNS_V2.items():
-        if col not in have:
-            conn.execute(f"ALTER TABLE events ADD COLUMN {col} {typ}")
+        add_column_if_missing(conn, "events", col, typ)
     conn.commit()
     return conn

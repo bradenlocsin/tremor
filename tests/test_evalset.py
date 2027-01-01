@@ -1,7 +1,7 @@
 from tremor import evalset
 from tremor.config import load_config
 from tremor.gdelt import ensure_schema, parse_rows, save_candidates
-from tremor.refine import FakeRefiner, SPEND_SCHEMA
+from tremor.refine import FakeRefiner, LLMCallFailed, SPEND_SCHEMA, Usage
 from tremor.storage import connect
 from tremor.taxonomy import load_taxonomy
 
@@ -49,3 +49,23 @@ def test_score_counts_fields_and_skips_unsure(tmp_path):
     evalset.save_label(conn, "https://n.example/opinion-ships", None, "none", "red_sea", False)
     assert evalset.score(conn, CFG, TAX, FakeRefiner(), fetch=lambda u: ARTICLE).n == 6
     assert conn.execute("SELECT COUNT(*) FROM eval_runs").fetchone()[0] == 2
+
+
+def test_score_records_spend_for_a_refused_item(tmp_path):
+    conn = db(tmp_path)
+    evalset.sample(conn, "red_sea", n=10)
+    for i in range(6):
+        evalset.save_label(conn, f"https://n.example/ship-seized-{i}", True, "shipping_attack",
+                           "red_sea", False)
+    evalset.save_label(conn, "https://n.example/opinion-ships", False, "none", "red_sea", False)
+
+    class RefusesOpinion(FakeRefiner):
+        def refine(self, system, prompt):
+            if "opinion-ships" in prompt:
+                raise LLMCallFailed("refusal", Usage(self.model, 321, 0))
+            return super().refine(system, prompt)
+
+    s = evalset.score(conn, CFG, TAX, RefusesOpinion(), fetch=lambda u: ARTICLE)
+    assert s.n == 6  # the refused item is still left out of the score
+    rows = conn.execute("SELECT purpose, input_tok FROM llm_spend").fetchall()
+    assert ("eval", 321) in rows and len(rows) == 7

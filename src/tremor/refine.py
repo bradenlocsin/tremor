@@ -109,6 +109,35 @@ class Usage:
                 + self.cache_read_tokens * p_in * read) / 1_000_000
 
 
+class LLMCallFailed(RuntimeError):
+    """The model answered, and was billed, but gave no usable structured output (a refusal, or
+    no parsed output). Carries the call's Usage so callers can record the spend (#44)."""
+
+    def __init__(self, message: str, usage: Usage | None):
+        super().__init__(message)
+        self.usage = usage
+
+
+def failed_usage(e: BaseException) -> Usage | None:
+    """The billed Usage a failed call carried, if any."""
+    u = getattr(e, "usage", None)
+    return u if isinstance(u, Usage) else None
+
+
+def claude_usage(model: str, u) -> Usage:
+    """Usage from an Anthropic response's `usage` block."""
+    return Usage(model, u.input_tokens, u.output_tokens,
+                 getattr(u, "cache_creation_input_tokens", 0) or 0,
+                 getattr(u, "cache_read_input_tokens", 0) or 0)
+
+
+# messages.parse validates the JSON inside the SDK (anthropic 2.10.0 runs it as the response's
+# post_parser), so when the text fails validation (e.g. cut off at max_tokens) the SDK raises a
+# pydantic.ValidationError and the Message, with its usage, is discarded before we see it; it is
+# not reachable through with_raw_response either. That spend goes unrecorded. Refusals and empty
+# parsed output return normally and are recorded through LLMCallFailed.
+
+
 class Refiner(Protocol):
     model: str
 
@@ -134,12 +163,11 @@ class ClaudeRefiner:
             messages=[{"role": "user", "content": prompt}],
             output_format=Refinement,
         )
+        usage = claude_usage(self.model, response.usage)
         if response.stop_reason == "refusal" or response.parsed_output is None:
-            raise RuntimeError(f"refinement returned no structured output ({response.stop_reason})")
-        u = response.usage
-        return response.parsed_output, Usage(
-            self.model, u.input_tokens, u.output_tokens,
-            u.cache_creation_input_tokens or 0, u.cache_read_input_tokens or 0)
+            raise LLMCallFailed(
+                f"refinement returned no structured output ({response.stop_reason})", usage)
+        return response.parsed_output, usage
 
 
 class FakeRefiner:
@@ -447,6 +475,9 @@ def refine_candidates(
         if isinstance(result, Exception):
             log(f"  refine failed for {cand['source_url']}: {result}")
             stats["errors"] += 1
+            if (billed := failed_usage(result)) is not None:  # a refusal is still billed
+                record_spend(conn, billed, purpose)
+                conn.commit()
             return
         record_spend(conn, usage, purpose)
         if result.is_real_event and result.event_type in valid_types and result.in_region:

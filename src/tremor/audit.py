@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from tremor.config import Config
 from tremor.evalset import _predict
 from tremor.refine import event_id_for, fetch_article, system_prompt, user_prompt
+from tremor.storage import add_column_if_missing
 from tremor.taxonomy import Taxonomy
 
 SCHEMA = """
@@ -101,9 +102,11 @@ def run(conn: sqlite3.Connection, cfg: Config, tax: Taxonomy, checker, n: int = 
         "GROUP BY model ORDER BY COUNT(*) DESC LIMIT 1", (tax.version,)).fetchone()
     run_id = f"audit-{checker.model}-{datetime.now(UTC):%Y%m%dT%H%M%S}"
     a, b, type_pairs = [], [], []
-    from tremor.refine import Usage, record_spend
+    from tremor.refine import Usage, failed_usage, record_spend
 
-    for _, u in preds:  # paid checkers (Claude) count against the daily cap like any refinement
+    for res, u in preds:  # paid checkers (Claude) count against the daily cap like any refinement
+        if isinstance(res, Exception):
+            u = failed_usage(res)  # a refusal is still billed
         if isinstance(u, Usage) and u.usd:
             record_spend(conn, u, "audit")
     conn.commit()  # keep the spend record even if something below fails
@@ -157,10 +160,8 @@ def judge(conn: sqlite3.Connection, tax: Taxonomy, run_id: str, runner=None,
     from tremor.panel import rules, run_agy
 
     runner = runner or run_agy
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(audit_items)")}
-    for c in ("judge_keep INTEGER", "judge_reason TEXT"):
-        if c.split()[0] not in cols:
-            conn.execute(f"ALTER TABLE audit_items ADD COLUMN {c}")
+    add_column_if_missing(conn, "audit_items", "judge_keep", "INTEGER")
+    add_column_if_missing(conn, "audit_items", "judge_reason", "TEXT")
     rows = conn.execute(
         "SELECT a.source_url, a.headline, a.codex_keep, a.codex_type, a.check_type,"
         " a.check_reason, e.summary, MIN(c.event_date)"

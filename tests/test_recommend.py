@@ -1,14 +1,16 @@
 from dataclasses import replace
 
 import pandas as pd
+import pytest
 
 from tremor.analysis import analyze_event
 from tremor.config import load_config
 from tremor.events import Event
 from tremor.recommend import (
-    FakeExplainer, Rationale, apply_rationale, compute_confidence, decide, recommend,
+    ClaudeExplainer, FakeExplainer, Rationale, apply_rationale, compute_confidence, decide, recommend,
     save_recommendations,
 )
+from tremor.refine import LLMCallFailed, Usage
 from tremor.storage import connect
 
 from tests.test_event_study import EVENT_DAYS, make_prices
@@ -77,3 +79,30 @@ def test_recommendations_persist(tmp_path):
     save_recommendations(conn, recs)
     save_recommendations(conn, recs)
     assert conn.execute("SELECT COUNT(*) FROM recommendations").fetchone()[0] == len(CFG.assets)
+
+
+def test_failed_rationale_still_records_spend(tmp_path):
+    px, evs, target = setup()
+    a = analyze_event(target, evs + [target], px, CFG)
+
+    class Refuses(FakeExplainer):
+        def explain(self, system, prompt):
+            raise LLMCallFailed("rationale returned no structured output (refusal)",
+                                Usage("claude-sonnet-5-5", 900, 30))
+
+    conn = connect(tmp_path / "t.sqlite")
+    with pytest.raises(LLMCallFailed):  # the failure still propagates, as before
+        recommend(a, {e.id: e for e in evs}, Refuses(), conn)
+    rows = conn.execute("SELECT model, purpose, input_tok FROM llm_spend").fetchall()
+    assert rows == [("claude-sonnet-5-5", "rationale", 900)]
+
+
+def test_claude_explainer_refusal_carries_usage():
+    from tests.test_refine import _fake_client
+
+    x = ClaudeExplainer.__new__(ClaudeExplainer)  # skip __init__: no API client or key needed
+    x.model = "claude-sonnet-5-5"
+    x.client = _fake_client("refusal", None)
+    with pytest.raises(LLMCallFailed) as e:
+        x.explain("sys", "prompt")
+    assert e.value.usage == Usage("claude-sonnet-5-5", 500, 7)
